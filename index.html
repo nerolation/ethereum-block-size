@@ -37,7 +37,13 @@
   .ctrl{display:flex; align-items:baseline; gap:10px; margin-bottom:6px}
   .ctrl .lab{color:var(--ink2); font-size:12.5px; letter-spacing:.02em;
     text-transform:uppercase}
-  .ctrl .val{font-size:18px; font-weight:650; font-variant-numeric:tabular-nums}
+  .ctrl .val{font-size:18px; font-weight:650; font-variant-numeric:tabular-nums;
+    cursor:text; border-bottom:1px dashed var(--ink2); line-height:1.1}
+  .ctrl .val:hover{border-bottom-color:var(--accent)}
+  .ctrl .val-input{font-size:18px; font-weight:650; font-variant-numeric:tabular-nums;
+    font-family:inherit; color:var(--ink); background:var(--surface);
+    border:1px solid var(--accent); border-radius:5px; padding:1px 6px; width:9.5em;
+    outline:none}
   input[type=range]{
     -webkit-appearance:none; appearance:none; width:100%; height:26px;
     background:transparent; margin:2px 0 14px; cursor:pointer;
@@ -99,7 +105,7 @@
   <div class="panel">
     <div class="ctrl">
       <span class="lab">Gas limit</span>
-      <span class="val" id="gasOut">200 M</span>
+      <span class="val" id="gasOut" role="button" tabindex="0" title="Click to type a gas limit (e.g. 266M, 0.5B, 266000000)">200 M</span>
     </div>
     <input id="slider" type="range" min="10000000" max="1000000000" step="1000000" value="200000000" aria-label="Gas limit">
 
@@ -218,7 +224,7 @@ function showTip(e,m,v){
 const hideTip=()=>{tip.style.opacity=0;};
 
 function render(){
-  const gas=+document.getElementById("slider").value, ri=regimeIdx();
+  const gas=curGas, ri=regimeIdx();
   document.getElementById("gasOut").textContent = fmtGas(gas)+" gas";
   barEls.forEach(b=>{
     const v=sizeOf(b.meas.key, gas, ri);
@@ -231,8 +237,49 @@ function render(){
   });
 }
 
+// ---- click the gas value to type a limit ----
+const slider = document.getElementById("slider");
+const gasOut = document.getElementById("gasOut");
+const GMIN = +slider.min, GMAX = +slider.max;
+let curGas = +slider.value;   // exact gas limit (manual entry isn't snapped to the slider step)
+// accepts "266M", "0.5B", "266,000,000", "1b", a bare number ...
+function parseGas(s){
+  s = String(s).trim().toLowerCase().replace(/gas$/,"").replace(/[\s,_]/g,"");
+  const m = s.match(/^([0-9]*\.?[0-9]+)([kmb])?$/);
+  if(!m) return null;
+  const mul = {k:1e3, m:1e6, b:1e9}[m[2]] || 1;
+  const n = Math.round(parseFloat(m[1]) * mul);
+  return isFinite(n) ? n : null;
+}
+function editGas(){
+  if(gasOut.querySelector("input")) return;
+  const inp = document.createElement("input");
+  inp.type="text"; inp.className="val-input"; inp.setAttribute("aria-label","Gas limit");
+  inp.value = curGas.toLocaleString("en-US");
+  gasOut.textContent=""; gasOut.appendChild(inp);
+  inp.focus(); inp.select();
+  let done=false;
+  const commit = apply => {
+    if(done) return; done=true;
+    if(apply){
+      const n = parseGas(inp.value);
+      if(n!==null){ curGas = Math.min(GMAX, Math.max(GMIN, n)); slider.value = curGas; }
+    }
+    render();                 // restores the text in #gasOut
+  };
+  inp.addEventListener("keydown", e=>{
+    if(e.key==="Enter"){ e.preventDefault(); commit(true); }
+    else if(e.key==="Escape"){ e.preventDefault(); commit(false); }
+  });
+  inp.addEventListener("blur", ()=>commit(true));
+}
+gasOut.addEventListener("click", editGas);
+gasOut.addEventListener("keydown", e=>{
+  if(e.key==="Enter"||e.key===" "){ e.preventDefault(); editGas(); }
+});
+
 buildStatic(); buildRows();
-document.getElementById("slider").addEventListener("input", render);
+slider.addEventListener("input", ()=>{ curGas = +slider.value; render(); });
 document.getElementById("e8131").addEventListener("change", render);
 document.getElementById("e8279").addEventListener("change", render);
 document.getElementById("e8311").addEventListener("change", render);
