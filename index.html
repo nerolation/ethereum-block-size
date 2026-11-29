@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ethereum block size</title>
+<style>
+  :root{
+    color-scheme: light;
+    --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666;
+    --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,0.10);
+    --good:#0aac23; --warn:#fbb315; --crit:#dc3c3d;
+    --track:#e7e7e7; --thumb:#191919; --accent:#257de0;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      color-scheme: dark;
+      --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c;
+      --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+      --track:#303030; --thumb:#efefef; --accent:#338ced;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--page); color:var(--ink);
+    font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+    display:flex; justify-content:center; padding:32px 16px 48px;
+  }
+  main{width:100%; max-width:760px}
+  h1{font-size:21px; font-weight:650; margin:0 0 4px}
+  .sub{color:var(--ink2); font-size:13.5px; margin:0 0 22px}
+  .panel{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:14px; padding:20px 20px 18px;
+  }
+  .ctrl{display:flex; align-items:baseline; gap:10px; margin-bottom:6px}
+  .ctrl .lab{color:var(--ink2); font-size:12.5px; letter-spacing:.02em;
+    text-transform:uppercase}
+  .ctrl .val{font-size:18px; font-weight:650; font-variant-numeric:tabular-nums}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:26px;
+    background:transparent; margin:2px 0 14px; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:4px; border-radius:4px; background:var(--track);
+  }
+  input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--track)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none; width:18px; height:18px;
+    border-radius:50%; background:var(--thumb); margin-top:-7px;
+    border:2px solid var(--surface); box-shadow:0 0 0 1px var(--border);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:18px;height:18px;border-radius:50%;background:var(--thumb);
+    border:2px solid var(--surface);box-shadow:0 0 0 1px var(--border);
+  }
+  .eips{display:flex; flex-wrap:wrap; gap:10px; margin-bottom:4px}
+  .eip{
+    display:flex; gap:9px; align-items:flex-start; flex:1 1 200px;
+    border:1px solid var(--border); border-radius:10px; padding:9px 11px;
+    cursor:pointer; user-select:none; transition:border-color .1s,background .1s;
+  }
+  .eip:has(input:checked){border-color:var(--accent); background:color-mix(in srgb,var(--accent) 7%,transparent)}
+  .eip input{margin:2px 0 0; accent-color:var(--accent); width:15px; height:15px; cursor:pointer}
+  .eip .t{font-size:13px; font-weight:600; line-height:1.3}
+  .eip .d{font-size:11.5px; color:var(--ink2); line-height:1.35}
+  svg{width:100%; height:auto; display:block; margin-top:4px}
+  .barLabel{fill:var(--ink); font-size:12px; text-anchor:end}
+  .barVal{fill:var(--ink); font-size:12px; text-anchor:end;
+    font-variant-numeric:tabular-nums}
+  .limLabel{fill:var(--ink2); font-size:10.5px; text-anchor:middle;
+    font-variant-numeric:tabular-nums}
+  .bar{transition:width .08s linear, fill .1s linear}
+  .row-hit{fill:transparent; cursor:default}
+  .legend{display:flex; flex-wrap:wrap; gap:14px 18px; margin-top:16px;
+    font-size:12.5px; color:var(--ink2)}
+  .legend b{font-weight:600; color:var(--ink)}
+  .chip{display:inline-flex; align-items:center; gap:6px}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .note{color:var(--ink2); font-size:12px; margin-top:10px}
+  .note a{color:var(--accent); text-decoration:none}
+  .note a:hover{text-decoration:underline}
+  #tip{
+    position:fixed; pointer-events:none; opacity:0; transform:translate(-50%,-100%);
+    background:var(--ink); color:var(--surface); padding:7px 10px; border-radius:8px;
+    font-size:12px; line-height:1.45; white-space:nowrap; z-index:5;
+    box-shadow:0 4px 14px rgba(0,0,0,.18);
+  }
+  #tip b{font-weight:650}
+  #tip .muted{opacity:.7}
+</style>
+</head>
+<body>
+<main>
+  <h1>Worst-case Ethereum block size</h1>
+  <p class="sub">The most bytes a single valid block can occupy, by measure, as the gas limit scales &mdash; and how the proposed repricings bound it.</p>
+
+  <div class="panel">
+    <div class="ctrl">
+      <span class="lab">Gas limit</span>
+      <span class="val" id="gasOut">200 M</span>
+    </div>
+    <input id="slider" type="range" min="10000000" max="1000000000" step="1000000" value="200000000" aria-label="Gas limit">
+
+    <div class="eips">
+      <label class="eip">
+        <input type="checkbox" id="e8131">
+        <span><span class="t">EIP&#8209;8131</span><br><span class="d">Flat 64&nbsp;gas/byte floor on all transaction content.</span></span>
+      </label>
+      <label class="eip">
+        <input type="checkbox" id="e8279">
+        <span><span class="t">EIP&#8209;8279</span><br><span class="d">Meters block&#8209;access&#8209;list bytes toward the floor.</span></span>
+      </label>
+      <label class="eip">
+        <input type="checkbox" id="e8311">
+        <span><span class="t">EIP&#8209;8311</span><br><span class="d">Raises the calldata floor to 96&nbsp;gas/byte (from&nbsp;64).</span></span>
+      </label>
+    </div>
+
+    <svg id="chart" viewBox="0 0 800 330" role="img" aria-label="Worst-case block size by measure"></svg>
+    <div class="legend">
+      <span class="chip"><span class="dot" style="background:var(--good)"></span>Within its cap</span>
+      <span class="chip"><span class="dot" style="background:var(--crit)"></span>Over its cap</span>
+      <span class="chip" style="opacity:.75">EL&nbsp;8&nbsp;MiB&nbsp;·&nbsp;CL&nbsp;10&nbsp;MiB&nbsp;·&nbsp;Engine&nbsp;API&nbsp;none</span>
+    </div>
+    <p class="note">Baseline = measured execution&#8209;spec fills. EIP&#8209;8131/8279 columns are <b>modeled</b> from the proposed floor rules (not yet in specs). Each column is a <b>separately</b> optimized worst&#8209;case block. <a href="size_vs_gas.csv">data&nbsp;(CSV)</a></p>
+  </div>
+</main>
+<div id="tip"></div>
+
+<script>
+const MiB = 1048576, GREF = 200000000;
+const L8 = 8*MiB, L10 = 10*MiB, AXMAX = 14*MiB;
+
+// measure order + short labels (what is measured, not how the block is built)
+// limit = the ONLY size cap that applies to this measure (null = no cap).
+//   EL block (RLP) -> 8 MiB EIP-7934 cap ; CL envelope / BAL -> 10 MiB gossip
+//   cap ; Engine-API JSON -> none (a local CL->EL message, never size-capped).
+const MEAS = [
+  {key:"el_uncompressed", label:"EL block (RLP)",       limit:L8},
+  {key:"el_compressed",   label:"EL block (snappy)",    limit:L8},
+  {key:"cl_uncompressed", label:"CL envelope (SSZ)",    limit:L10},
+  {key:"cl_compressed",   label:"CL envelope (snappy)", limit:L10},
+  {key:"bal",             label:"Block access list",    limit:L10},
+  {key:"engine_json",     label:"Engine API JSON",      limit:null},
+];
+
+// k = bytes per 64 gas. Index = 8131 + 2*8279 + 4*8311 (0..7).
+// baseline (idx 0) = measured fills; the rest are modeled.
+// size(G) = k * G / 64.
+const K = {
+  el_uncompressed:[2.0203, 0.9996, 2.0203, 0.9996, 1.7097, 0.6664, 1.7097, 0.6664],
+  el_compressed:  [2.0346, 1.0068, 2.0346, 1.0068, 1.7219, 0.6712, 1.7219, 0.6712],
+  cl_uncompressed:[2.0561, 2.0286, 2.0210, 1.0000, 1.7401, 1.7181, 1.7103, 0.6667],
+  cl_compressed:  [1.9585, 0.9691, 1.9585, 0.9691, 1.6575, 0.6461, 1.6575, 0.6461],
+  bal:            [1.0419, 1.0419, 1.0000, 1.0000, 1.0419, 1.0419, 0.6667, 0.6667],
+  engine_json:    [4.1233, 4.0681, 4.0528, 2.0054, 3.4895, 3.4454, 3.4299, 1.3369],
+};
+// regime index from the three checkboxes
+function regimeIdx(){
+  return (document.getElementById("e8131").checked?1:0)
+       + (document.getElementById("e8279").checked?2:0)
+       + (document.getElementById("e8311").checked?4:0);
+}
+function sizeOf(key, gas, ri){ return Math.round(K[key][ri] * gas / 64); }
+
+// ---- layout ----
+const W=800, padTop=30, rowH=46, barH=22;
+const labelX=150, x0=164, x1=680, valueX=795;
+const N=MEAS.length, chartH = padTop + N*rowH + 8;
+const xOf = v => x0 + Math.min(v,AXMAX)/AXMAX*(x1-x0);
+const svg = document.getElementById("chart");
+svg.setAttribute("viewBox", `0 0 ${W} ${chartH}`);
+const NS="http://www.w3.org/2000/svg";
+const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e;};
+const bandColor = (v,lim) => (lim!==null && v>=lim) ? "var(--crit)" : "var(--good)";
+const fmtGas = g => g>=1e9 ? (g/1e9).toLocaleString(undefined,{maximumFractionDigits:1})+" B"
+                           : (g/1e6).toLocaleString(undefined,{maximumFractionDigits:0})+" M";
+const fmtMiB = v => (v/MiB).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+" MiB";
+
+function buildStatic(){
+  for(const [v,txt] of [[L8,"8 MiB"],[L10,"10 MiB"]]){
+    const x=xOf(v);
+    svg.appendChild(el("line",{x1:x,y1:padTop-4,x2:x,y2:padTop+N*rowH-8,
+      stroke:"var(--ink2)","stroke-width":1.2,"stroke-dasharray":"3 4","opacity":.55}));
+    const t=el("text",{x:x,y:padTop-10,class:"limLabel"}); t.textContent=txt; svg.appendChild(t);
+  }
+}
+const barEls=[];
+function buildRows(){
+  MEAS.forEach((m,i)=>{
+    const cy = padTop + i*rowH + rowH/2;
+    const lab=el("text",{x:labelX,y:cy+4,class:"barLabel"}); lab.textContent=m.label; svg.appendChild(lab);
+    svg.appendChild(el("line",{x1:x0,y1:cy+barH/2+3,x2:x0,y2:cy-barH/2-3,stroke:"var(--axis)","stroke-width":1}));
+    const bar=el("rect",{x:x0,y:cy-barH/2,height:barH,rx:4,class:"bar"}); svg.appendChild(bar);
+    const over=el("text",{x:x1-6,y:cy+4,"text-anchor":"end",fill:"#fff","font-size":13,"font-weight":700,opacity:0});
+    over.textContent="›"; svg.appendChild(over);
+    const val=el("text",{x:valueX,y:cy+4,class:"barVal"}); svg.appendChild(val);
+    const hit=el("rect",{x:0,y:cy-rowH/2,width:W,height:rowH,class:"row-hit"}); svg.appendChild(hit);
+    barEls.push({bar,val,over,hit,meas:m});
+  });
+}
+
+const tip=document.getElementById("tip");
+function showTip(e,m,v){
+  let s;
+  if(m.limit===null){ s = "no size cap (local Engine API)"; }
+  else{
+    const cap=m.limit/MiB, r=v/m.limit;
+    s = r>=1 ? `${r.toFixed(2)}× the ${cap} MiB cap — over`
+             : `${(r*100).toFixed(0)}% of the ${cap} MiB cap`;
+  }
+  tip.innerHTML = `<b>${m.label}</b><br>${v.toLocaleString()} B &nbsp;·&nbsp; <b>${fmtMiB(v)}</b>`
+    + `<br><span class="muted">${s}</span>`;
+  tip.style.left=e.clientX+"px"; tip.style.top=(e.clientY-14)+"px"; tip.style.opacity=1;
+}
+const hideTip=()=>{tip.style.opacity=0;};
+
+function render(){
+  const gas=+document.getElementById("slider").value, ri=regimeIdx();
+  document.getElementById("gasOut").textContent = fmtGas(gas)+" gas";
+  barEls.forEach(b=>{
+    const v=sizeOf(b.meas.key, gas, ri);
+    b.bar.setAttribute("width", Math.max(0, xOf(v)-x0));
+    b.bar.setAttribute("fill", bandColor(v, b.meas.limit));
+    b.over.setAttribute("opacity", v>AXMAX ? 1 : 0);
+    b.val.textContent = fmtMiB(v);
+    b.hit.onmousemove = e=>showTip(e,b.meas,v);
+    b.hit.onmouseleave = hideTip;
+  });
+}
+
+buildStatic(); buildRows();
+document.getElementById("slider").addEventListener("input", render);
+document.getElementById("e8131").addEventListener("change", render);
+document.getElementById("e8279").addEventListener("change", render);
+document.getElementById("e8311").addEventListener("change", render);
+render();
+</script>
+</body>
+</html>
